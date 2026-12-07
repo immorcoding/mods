@@ -1,0 +1,5 @@
+{
+  "name": "self-compact",
+  "version": "0.1.0",
+  "description": "Gives the main session a tool to compact itself once its current turn ends."
+}

@@ -1,11 +1,18 @@
 {
   "name": "local-mods",
-  "owner": { "name": "local" },
+  "owner": {
+    "name": "local"
+  },
   "plugins": [
     {
       "name": "cache-keepalive",
       "source": "./cache-keepalive",
       "description": "While background subagents run, refresh the main session's prompt cache with a tiny fork shortly before it expires."
+    },
+    {
+      "name": "self-compact",
+      "source": "./self-compact",
+      "description": "Gives the main session a tool to compact itself once its current turn ends."
     }
   ]
 }
