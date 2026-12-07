@@ -56,9 +56,23 @@ The fork reads the cached prefix, which restarts the cache's lifetime. A toast r
 
 ### self-compact
 
-Only the person can type `/compact`, so a model cannot compact its own conversation, not even when told "compact when you are done". This mod gives the main session a tool, `compact_after_turn`, with an optional `instructions` argument (what the summary must keep, as text typed after `/compact`).
+Only the person can type `/compact`, so a model cannot compact its own conversation, not even when told "compact when you are done". This mod gives the main session a tool, `compact_after_turn`, with a `reason` and an optional `instructions` argument (what the summary must keep, as text typed after `/compact`).
 
-- The model calls it when you asked it to compact after finishing, or when the whole task is done and the conversation is long. Its description tells the model never to call it mid-task.
+Two modes, switched with `/self-compact` (the setting is kept across sessions):
+
+| Mode | The model may compact when |
+| --- | --- |
+| `user` (default) | your latest message asks for it ("compact", "/compact", "压缩" …) |
+| `auto` | that, **or** it has just finished a stage of the work **and** the context is past the threshold |
+
+```
+/self-compact                    show mode and threshold
+/self-compact user | auto        switch mode
+/self-compact threshold 150k     tokens (default 150k), or a share of the window: 60%
+```
+
+Each call must give a `reason`: `user_asked` or `milestone`. A hook on the tool checks it and refuses every other call. `user_asked` is refused when your latest message does not ask for a compaction, and `milestone` is refused in user mode or while the context is under the threshold. The refusal tells the model to carry on.
+
 - The call only schedules the compaction, because compaction is refused while a turn runs. The compaction starts as soon as the session goes idle.
 - A message you send before then cancels it.
 - Subagents cannot call it.
@@ -135,9 +149,23 @@ claude plugin install self-compact@local-mods --scope user
 
 ### self-compact
 
-`/compact` 只能由用户输入，所以模型没法压缩自己的会话，哪怕你说了“做完就 compact”也不行。本 mod 给主会话一个工具 `compact_after_turn`，带一个可选参数 `instructions`，作用等同于 `/compact` 后面跟的文字，用来说明摘要必须保留什么。
+`/compact` 只能由用户输入，所以模型没法压缩自己的会话，哪怕你说了“做完就 compact”也不行。本 mod 给主会话一个工具 `compact_after_turn`，带一个 `reason` 参数和一个可选参数 `instructions`，后者作用等同于 `/compact` 后面跟的文字，用来说明摘要必须保留什么。
 
-- 你要求它做完后压缩时，或者整个任务已完成且会话很长时，模型会调用这个工具。工具说明里已要求模型不要在任务中途调用。
+两种模式，用 `/self-compact` 切换（设置跨会话保留）：
+
+| 模式 | 模型何时可以压缩 |
+| --- | --- |
+| `user`（默认） | 你最新一条消息要求压缩（“compact”“/compact”“压缩”等） |
+| `auto` | 上面这种情况，**或者**刚完成一个阶段性任务**且**上下文超过阈值 |
+
+```
+/self-compact                    查看当前模式和阈值
+/self-compact user | auto        切换模式
+/self-compact threshold 150k     token 数（默认 150k），或占上下文窗口的比例：60%
+```
+
+每次调用都必须给出 `reason`：`user_asked` 或 `milestone`。工具上的钩子会检查它，其余调用一律拦截：你最新一条消息没要求压缩时，拦截 `user_asked`；user 模式下或上下文未超过阈值时，拦截 `milestone`。被拦截时模型会被告知继续干活。
+
 - 一轮对话进行中不能压缩，所以调用工具只是“预约”。会话一进入空闲，就开始压缩。
 - 压缩开始前你发出的新消息会取消这次预约。
 - 子代理不能调用这个工具。
