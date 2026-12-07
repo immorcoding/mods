@@ -1,0 +1,5 @@
+{
+  "name": "cache-keepalive",
+  "version": "0.1.0",
+  "description": "While background subagents run, refresh the main session's prompt cache with a tiny fork shortly before it expires."
+}
