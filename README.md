@@ -68,7 +68,7 @@ Two modes, switched with `/self-compact` (the setting is kept across sessions):
 ```
 /self-compact                    show mode and threshold
 /self-compact user | auto        switch mode
-/self-compact threshold 150k     tokens (default 150k), or a share of the window: 60%
+/self-compact threshold 400k     tokens (default 400k), or a share of the window: 60%
 ```
 
 Each call must give a `reason`: `user_asked` or `milestone`. A hook on the tool checks it and refuses every other call. `user_asked` is refused when your latest message does not ask for a compaction, and `milestone` is refused in user mode or while the context is under the threshold. The refusal tells the model to carry on.
@@ -161,7 +161,7 @@ claude plugin install self-compact@local-mods --scope user
 ```
 /self-compact                    查看当前模式和阈值
 /self-compact user | auto        切换模式
-/self-compact threshold 150k     token 数（默认 150k），或占上下文窗口的比例：60%
+/self-compact threshold 400k     token 数（默认 400k），或占上下文窗口的比例：60%
 ```
 
 每次调用都必须给出 `reason`：`user_asked` 或 `milestone`。工具上的钩子会检查它，其余调用一律拦截：你最新一条消息没要求压缩时，拦截 `user_asked`；user 模式下或上下文未超过阈值时，拦截 `milestone`。被拦截时模型会被告知继续干活。

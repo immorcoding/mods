@@ -9,7 +9,7 @@ const NAME = 'compact_after_turn'
 // - auto: that, or when a stage of the work is done and the context is past the threshold.
 type Mode = 'user' | 'auto'
 const DEFAULT_MODE: Mode = 'user'
-const DEFAULT_THRESHOLD = '150k' // tokens ("150k", "200000") or a share of the window ("60%")
+const DEFAULT_THRESHOLD = '400k' // tokens ("150k", "200000") or a share of the window ("60%")
 
 // Words in the user's message that count as asking for a compaction.
 // "compact" as a word of its own, so names like self-compact or compact_after_turn do not count.
@@ -84,7 +84,7 @@ export const register: Register = on => {
     })
     await $.command.register({
       name: 'self-compact',
-      description: 'self-compact mode: /self-compact [user | auto | threshold <150k | 60%>]',
+      description: 'self-compact mode: /self-compact [user | auto | threshold <400k | 60%>]',
     })
     return result
   })
