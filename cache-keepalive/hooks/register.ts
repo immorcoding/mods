@@ -1,7 +1,7 @@
 import type { Register } from 'claude-code'
 
-// Refresh when this fraction of the TTL has passed (0.95 → last 5%: 3 min of 1h, 15 s of 5m).
-const FIRE_AT = 0.95
+// Refresh when this fraction of the TTL has passed (0.90 → last 10%: 6 min of 1h, 30 s of 5m).
+const FIRE_AT = 0.9
 const TICK_MS = 15_000
 const TTL_MS = { '5m': 5 * 60_000, '1h': 60 * 60_000 } as const
 // Agents in these states keep the main session waiting.

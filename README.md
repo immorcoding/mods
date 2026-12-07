@@ -39,7 +39,7 @@ When the main session hands work to background subagents and waits, it makes no 
 
 This mod checks every 15 seconds. It sends a tiny fork of the conversation (`Reply with exactly "ok"`) when all of these are true:
 
-- the cache is warm and has reached the last 5% of its TTL (about 3 minutes left of 1 hour, 15 seconds of 5 minutes);
+- the cache is warm and has reached the last 10% of its TTL (about 6 minutes left of 1 hour, 30 seconds of 5 minutes);
 - the main thread is idle (while it is busy, its own requests keep the cache warm);
 - at least one subagent is `pending`, `running` or `waiting`.
 
@@ -100,7 +100,7 @@ claude plugin install cache-keepalive@local-mods --scope user
 
 本 mod 每 15 秒检查一次，满足以下全部条件时，发送一个极小的会话 fork（`Reply with exactly "ok"`）：
 
-- 缓存是热的，且已进入 TTL 的最后 5%（1 小时剩约 3 分钟，5 分钟剩 15 秒）；
+- 缓存是热的，且已进入 TTL 的最后 10%（1 小时剩约 6 分钟，5 分钟剩 30 秒）；
 - 主线程空闲（主线程忙时，它自己的请求就会保持缓存热度）；
 - 至少有一个子代理处于 `pending`、`running` 或 `waiting` 状态。
 
