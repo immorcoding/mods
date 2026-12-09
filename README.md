@@ -42,11 +42,11 @@ When the main session hands work to background subagents and waits, it makes no 
 
 This mod checks every 15 seconds. It sends a tiny fork of the conversation (`Reply with exactly "ok"`) when all of these are true:
 
-- the cache is warm and has reached the last 10% of its TTL (about 6 minutes left of 1 hour, 30 seconds of 5 minutes);
-- the main thread is idle (while it is busy, its own requests keep the cache warm);
+- the cache is warm and has reached the last 10% of its TTL (about 6 minutes left of 1 hour, 30 seconds of 5 minutes). The status line's expiry does not move for a fork, so the mod also counts its own last fork, kept in its store so it survives `/reload-plugins`;
+- the main thread is not in a turn of its own (while it is, its own requests keep the cache warm);
 - at least one subagent is `pending`, `running` or `waiting`.
 
-The fork reads the cached prefix, which restarts the cache's lifetime. A toast reports each refresh with the tokens read and written.
+The fork reads the cached prefix, which restarts the cache's lifetime. A toast reports each refresh with the tokens read and written. A fork that fails is retried once in the same window. When a refresh is due but no subagent counts as active, one toast per window says so and lists the subagents' statuses.
 
 **Cost and limits**
 
@@ -74,7 +74,7 @@ Two modes, switched with `/self-compact` (the setting is kept across sessions):
 Each call must give a `reason`: `user_asked` or `milestone`. A hook on the tool checks it and refuses every other call. `user_asked` is refused when your latest message does not ask for a compaction, and `milestone` is refused in user mode or while the context is under the threshold. The refusal tells the model to carry on.
 
 - The call only schedules the compaction, because compaction is refused while a turn runs. The compaction starts as soon as the session goes idle.
-- A message you send before then cancels it.
+- A message you send before then cancels it. Subagent notifications and hand-backs, and other automated deliveries, neither cancel it nor count as your latest message.
 - Subagents cannot call it.
 - In a headless session (`-p` or SDK), where `$.session.compact` is not available yet, the mod runs `/compact <instructions>` instead.
 
@@ -135,11 +135,11 @@ claude plugin install self-compact@local-mods --scope user
 
 本 mod 每 15 秒检查一次，满足以下全部条件时，发送一个极小的会话 fork（`Reply with exactly "ok"`）：
 
-- 缓存是热的，且已进入 TTL 的最后 10%（1 小时剩约 6 分钟，5 分钟剩 30 秒）；
-- 主线程空闲（主线程忙时，它自己的请求就会保持缓存热度）；
+- 缓存是热的，且已进入 TTL 的最后 10%（1 小时剩约 6 分钟，5 分钟剩 30 秒）。fork 不会推后状态栏上的过期时间，所以 mod 也会把自己上一次 fork 算进去；这个时间存在 mod 的 store 里，`/reload-plugins` 后仍然有效；
+- 主线程没有在跑自己的一轮对话（在跑时，它自己的请求就会保持缓存热度）；
 - 至少有一个子代理处于 `pending`、`running` 或 `waiting` 状态。
 
-这个 fork 会读取已缓存的前缀，从而重新开始缓存的生命周期。每次续期都会弹出提示，显示读取和写入的 token 数。
+这个 fork 会读取已缓存的前缀，从而重新开始缓存的生命周期。每次续期都会弹出提示，显示读取和写入的 token 数。fork 失败时，同一个窗口内会再试一次。该续期却没有算作活跃的子代理时，每个窗口弹一次提示说明原因，并列出各子代理的状态。
 
 **成本与限制**
 
@@ -167,7 +167,7 @@ claude plugin install self-compact@local-mods --scope user
 每次调用都必须给出 `reason`：`user_asked` 或 `milestone`。工具上的钩子会检查它，其余调用一律拦截：你最新一条消息没要求压缩时，拦截 `user_asked`；user 模式下或上下文未超过阈值时，拦截 `milestone`。被拦截时模型会被告知继续干活。
 
 - 一轮对话进行中不能压缩，所以调用工具只是“预约”。会话一进入空闲，就开始压缩。
-- 压缩开始前你发出的新消息会取消这次预约。
+- 压缩开始前你发出的新消息会取消这次预约。子代理的通知、交回结果等自动送达的消息不会取消预约，也不算作你的最新消息。
 - 子代理不能调用这个工具。
 - headless 会话（`-p` 或 SDK）里还不支持 `$.session.compact`，mod 会改为执行 `/compact <instructions>`。
 

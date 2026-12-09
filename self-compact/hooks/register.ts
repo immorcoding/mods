@@ -1,4 +1,4 @@
-import type { Register } from 'claude-code'
+import type { PromptOrigin, Register } from 'claude-code'
 
 // The model calls this tool; the plugin compacts once the turn has ended,
 // because $.session.compact() is refused while a turn runs.
@@ -15,21 +15,21 @@ const DEFAULT_THRESHOLD = '400k' // tokens ("150k", "200000") or a share of the 
 // "compact" as a word of its own, so names like self-compact or compact_after_turn do not count.
 const ASKS_COMPACT = /(?<![\w-])\/?compact(?:ion|ing|ed)?(?![\w-])|压缩|压一下|精简上下文|清理上下文|总结上下文|整理上下文/i
 
-// Prompt origins that are not the person speaking: they neither ask for a
-// compaction nor cancel one. Everything else (composer, bridge, sdk, channel…)
-// counts as the person.
-const NOT_THE_USER = new Set<string | undefined>([
-  'task-notification',
-  'peer',
-  'peer-send-message',
-  'coordinator',
-  'observer',
-  'observer-activity',
-  'scheduled-trigger',
-  'auto-continuation',
-])
+// Prompt origins where the person is speaking: only these ask for a compaction
+// or cancel one. An allowlist, so origins the engine adds later count as not
+// the person. Notifications, peers, observers, relays and unclassified
+// deliveries are left out; a plugin counts only when it speaks as the user.
+// 'human' is not in the typed union, but transcripts record the person's own
+// messages under it, so it is allowed in case the hook sees the same word.
+const PERSON_ORIGINS = new Set<string>(['composer', 'bridge', 'sdk', 'channel', 'slack-ping', 'human'])
 
-const DESCRIPTION =`Compact this conversation once your current turn ends, the same as the user typing /compact.
+function isFromPerson(origin: PromptOrigin | undefined): boolean {
+  if (origin === undefined) return false
+  if (origin.kind === 'plugin') return origin.asUser === true
+  return PERSON_ORIGINS.has(origin.kind)
+}
+
+const DESCRIPTION = `Compact this conversation once your current turn ends, the same as the user typing /compact.
 
 "reason" must be one of:
 - "user_asked": the user's latest message asks you to compact (now or when you finish).
@@ -170,7 +170,7 @@ export const register: Register = on => {
   on('prompt.submit', ($, e, next) => {
     // Only the person's own words count. Reminders are meta; a subagent's
     // notification or hand-back is not meta, but its origin gives it away.
-    const isFromUser = e.isMeta !== true && !NOT_THE_USER.has(e.origin?.kind)
+    const isFromUser = e.isMeta !== true && isFromPerson(e.origin)
     if (isFromUser && e.command === undefined) lastUserText = e.text
     // A new message from the person means they want to keep going: drop the request.
     if (pending !== undefined && !isCompacting && isFromUser) {
