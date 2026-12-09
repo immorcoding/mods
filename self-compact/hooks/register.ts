@@ -15,7 +15,21 @@ const DEFAULT_THRESHOLD = '400k' // tokens ("150k", "200000") or a share of the 
 // "compact" as a word of its own, so names like self-compact or compact_after_turn do not count.
 const ASKS_COMPACT = /(?<![\w-])\/?compact(?:ion|ing|ed)?(?![\w-])|压缩|压一下|精简上下文|清理上下文|总结上下文|整理上下文/i
 
-const DESCRIPTION = `Compact this conversation once your current turn ends, the same as the user typing /compact.
+// Prompt origins that are not the person speaking: they neither ask for a
+// compaction nor cancel one. Everything else (composer, bridge, sdk, channel…)
+// counts as the person.
+const NOT_THE_USER = new Set<string | undefined>([
+  'task-notification',
+  'peer',
+  'peer-send-message',
+  'coordinator',
+  'observer',
+  'observer-activity',
+  'scheduled-trigger',
+  'auto-continuation',
+])
+
+const DESCRIPTION =`Compact this conversation once your current turn ends, the same as the user typing /compact.
 
 "reason" must be one of:
 - "user_asked": the user's latest message asks you to compact (now or when you finish).
@@ -154,10 +168,12 @@ export const register: Register = on => {
   }).catch(($, e, next) => (next.called ? next(e) : { deny: 'self-compact failed to schedule.' }))
 
   on('prompt.submit', ($, e, next) => {
-    // Only the user's own words count as asking; reminders and notifications are meta.
-    if (e.isMeta !== true && e.command === undefined) lastUserText = e.text
+    // Only the person's own words count. Reminders are meta; a subagent's
+    // notification or hand-back is not meta, but its origin gives it away.
+    const isFromUser = e.isMeta !== true && !NOT_THE_USER.has(e.origin?.kind)
+    if (isFromUser && e.command === undefined) lastUserText = e.text
     // A new message from the person means they want to keep going: drop the request.
-    if (pending !== undefined && !isCompacting && e.isMeta !== true) {
+    if (pending !== undefined && !isCompacting && isFromUser) {
       pending = undefined
       $.ui.toast('scheduled compaction cancelled: a new message arrived')
     }
