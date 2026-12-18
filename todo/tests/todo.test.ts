@@ -107,6 +107,8 @@ test('the list folds to one row and unfolds', async $ => {
   await todo('add two')
   const ui = await $.ui.mount(BAND as never)
   expect(await ui.find({ type: 'Text', text: /^two$/ })).toBeDefined()
+  // Numbers are for commands and the model, not for the band.
+  expect(await ui.find({ type: 'Text', text: /^○ two$/ })).toBeDefined()
   await ui.press({ key: 'fold' })
   expect(await ui.find({ type: 'Text', text: /two/ })).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: /one/ })).toBeDefined()

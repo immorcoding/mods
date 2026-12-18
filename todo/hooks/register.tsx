@@ -40,7 +40,7 @@ const DESCRIPTION = `The todo list the user sees above their prompt: what you an
 - shelf: true lists what is shelved for this project. unshelve: brings items back by their S number.
 The shelf is out of your sight on purpose. Do not look at it, bring items back or work on them unless the user asks.
 
-Use it when there are several things to do; skip it for a single small request, and list tasks the user would recognise, not every small step. One short line per item, in the user's language. Several fields may go in one call; with none, it returns the list.`
+Use it when there are several things to do; skip it for a single small request, and list tasks the user would recognise, not every small step. One short line per item, in the user's language. The user does not see the # numbers: name an item by its text when you talk to them. Several fields may go in one call; with none, it returns the list.`
 
 // Origins where the person is speaking (same allowlist as self-compact).
 const PERSON_ORIGINS = new Set<string>(['composer', 'bridge', 'sdk', 'channel', 'slack-ping', 'human'])
@@ -369,7 +369,7 @@ export const register: Register = on => {
       if (one.status === 'proposed') {
         return (
           <Box gap={1}>
-            <Text color="warning" wrap="truncate-end">? {one.id}  {one.text}</Text>
+            <Text color="warning" wrap="truncate-end">? {one.text}</Text>
             <Box flexShrink={0} gap={1}>
               <Button key={`ok-${one.id}`} label="add" onPress={press({ accept: [one.id] })} />
               <Button key={`no-${one.id}`} label="drop" dimColor onPress={press({ remove: [one.id] })} />
@@ -381,7 +381,6 @@ export const register: Register = on => {
         return (
           <Text wrap="truncate-end">
             <Text color="success">✓ </Text>
-            <Text dimColor>{one.id}  </Text>
             <Text dimColor strikethrough>{one.text}</Text>
           </Text>
         )
@@ -390,7 +389,6 @@ export const register: Register = on => {
       return (
         <Text wrap="truncate-end">
           <Text color={isDoing ? 'claude' : 'inactive'}>{isDoing ? '▸ ' : '○ '}</Text>
-          <Text dimColor>{one.id}  </Text>
           {isDoing ? <Text bold color="claude">{one.text}</Text> : <Text>{one.text}</Text>}
         </Text>
       )

@@ -91,10 +91,10 @@ When several things are agreed in one conversation, it is easy to lose track. Th
 
 ```
 Todo ━━━━━━━━━━ 1/3  ▾ hide
-▎ ✓ 1  fix the login bug
-▎ ▸ 2  write unit tests
-▎ ○ 3  update the README
-▎ ? 4  refactor auth  [ add ] [ drop ]
+▎ ✓ fix the login bug
+▎ ▸ write unit tests
+▎ ○ update the README
+▎ ? refactor auth  [ add ] [ drop ]
 ```
 
 The main session has a tool, `update`, to add, start, finish and remove items. `/todo mode` sets how freely it may add (kept across sessions):
@@ -107,7 +107,7 @@ The main session has a tool, `update`, to add, start, finish and remove items. `
 In both modes a proposal cannot be started before it is accepted, a toast names every item the model removes, and subagents cannot edit the list.
 
 ```
-/todo                        show the whole list
+/todo                        show the whole list, with the numbers (<n>) used below
 /todo add <text>             add an item
 /todo ok | done | reopen | rm <n…>
 /todo clear [all]            remove finished items, or everything
@@ -228,10 +228,10 @@ claude plugin install todo@local-mods --scope user
 
 ```
 Todo ━━━━━━━━━━ 1/3  ▾ hide
-▎ ✓ 1  修登录 bug
-▎ ▸ 2  写单元测试
-▎ ○ 3  更新 README
-▎ ? 4  重构 auth  [ add ] [ drop ]
+▎ ✓ 修登录 bug
+▎ ▸ 写单元测试
+▎ ○ 更新 README
+▎ ? 重构 auth  [ add ] [ drop ]
 ```
 
 主会话有一个工具 `update`，用来添加、开始、完成和删除事项。`/todo mode` 决定它能多自由地添加（设置跨会话保留）：
@@ -244,7 +244,7 @@ Todo ━━━━━━━━━━ 1/3  ▾ hide
 两种模式下，提议被接受前都不能开工；模型每删除一条，都会弹提示说明删了什么；子代理不能修改清单。
 
 ```
-/todo                        查看完整清单
+/todo                        查看完整清单，带下面命令要用的编号
 /todo add <内容>             添加一条
 /todo ok | done | reopen | rm <编号…>
 /todo clear [all]            清除已完成的，或全部清空
