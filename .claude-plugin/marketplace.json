@@ -13,6 +13,11 @@
       "name": "self-compact",
       "source": "./self-compact",
       "description": "Gives the main session a tool to compact itself once its current turn ends."
+    },
+    {
+      "name": "todo",
+      "source": "./todo",
+      "description": "A small todo list above the prompt: you and the main session agree on items, the model ticks them off."
     }
   ]
 }

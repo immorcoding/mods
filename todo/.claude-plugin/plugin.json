@@ -1,0 +1,6 @@
+{
+  "name": "todo",
+  "version": "0.1.0",
+  "description": "A small todo list above the prompt: you and the main session agree on items, the model ticks them off.",
+  "types": "./types/index.d.ts"
+}
