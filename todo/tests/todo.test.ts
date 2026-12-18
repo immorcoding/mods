@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-import { applyChange, fit, toText } from '../hooks/list'
+import { applyChange, fit, toRoot, toText } from '../hooks/list'
 import type { Item } from '../types'
 
 const TOOL = 'mcp__todo__update'
@@ -142,4 +142,59 @@ test('a compaction puts the open list back, once', async ($, on) => {
   expect(appended[0]).toMatch(/#1 one/)
   await $.prompt.submit({ text: 'go on' } as never)
   expect(context ?? []).toEqual([])
+})
+
+test('the shelf: kept apart per project, shown as a count, listed only on request', async ($, on) => {
+  const toasts: string[] = []
+  let root = 'E:\\Work\\App'
+  let context: readonly string[] | undefined
+  mock.store(on)
+  on('session.root', () => ({ value: root }))
+  on('ui.toast', (_, e) => {
+    toasts.push(e.text)
+    return { value: undefined }
+  })
+  on('prompt.submit', (_, e) => {
+    context = e.context
+    return { text: e.text }
+  })
+  const run = runner($)
+  const todo = async (args: string) => (await $.command.run({ command: 'todo', args } as never)) as any
+
+  await run({ add: ['now', 'later'] })
+  const after = await run({ shelve: [2, 'someday', 9] })
+  expect(after).toMatch(/#9 does not exist/)
+  expect(after).not.toMatch(/later|someday/)
+  expect(toasts).toEqual(['Todo shelved: later; someday'])
+  expect(await run({})).not.toMatch(/later|someday/)
+  await $.prompt.submit({ text: 'go' } as never)
+  expect(context?.[0]).toMatch(/now/)
+  expect(context?.[0]).not.toMatch(/later|someday/)
+
+  const ui = await $.ui.mount(BAND as never)
+  expect((await ui.find({ type: 'Text', text: /shelved/ }))?.text).toMatch(/2 shelved/)
+  await ui.unmount()
+
+  const seen = await todo('shelf')
+  expect(seen.text).toBe('S1 later\nS2 someday')
+  expect(seen.isTextDisplayOnly).toBe(true)
+  expect(await run({ shelf: true })).toMatch(/S1 later/)
+
+  root = 'E:/Other'
+  expect((await todo('shelf')).text).toBe('The shelf is empty.')
+  expect((await todo('shelf all')).text).toMatch(/S2 someday  \(e:\/work\/app\)/)
+  root = 'e:/work/app/'
+
+  expect((await todo('unshelve S1')).text).toBe('[ ] #1 now\n[ ] #2 later')
+  await todo('mode manual')
+  expect(await run({ unshelve: [2] })).toMatch(/\[\?\] #3 someday/)
+  expect((await todo('shelf')).text).toBe('The shelf is empty.')
+  await todo('shelve write the docs')
+  expect((await todo('shelf rm 1')).text).toBe('The shelf is empty.')
+})
+
+test('folders are told apart the same way on every spelling', () => {
+  expect(toRoot('E:\\Work\\App\\')).toBe('e:/work/app')
+  expect(toRoot('/home/Me')).toBe('/home/Me')
+  expect(toRoot('/')).toBe('/')
 })

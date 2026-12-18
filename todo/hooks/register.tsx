@@ -1,8 +1,8 @@
 import { atom, read, update } from 'claude-code'
-import type { PromptOrigin, Register } from 'claude-code'
+import type { EngineInterface, PromptOrigin, Register } from 'claude-code'
 
-import type { Item } from '../types'
-import { applyChange, fit, toText } from './list'
+import type { Item, Shelved } from '../types'
+import { applyChange, clean, fit, putOnShelf, shelfText, toRoot, toShelf, toText } from './list'
 import type { Change } from './list'
 
 const MAX_ROWS = 8 // items drawn above the prompt; the rest are counted
@@ -11,6 +11,8 @@ const LIST_KEYS = ['add', 'propose', 'accept', 'start', 'done', 'remove'] as con
 const items = atom({ plugin: 'todo', key: 'items' } as const, [] as Item[], { shape: 'items-1' })
 
 const isFolded = atom({ plugin: 'todo', key: 'isFolded' } as const, false)
+// How many are shelved for this project: all the band shows of the shelf.
+const shelfCount = atom({ plugin: 'todo', key: 'shelfCount' } as const, 0)
 
 const GAP_ABOVE = 1 // blank rows between the conversation and the list
 const GAP_BELOW = 0
@@ -34,6 +36,9 @@ const DESCRIPTION = `The todo list the user sees above their prompt: what you an
 - accept: a proposal the user has said yes to. Refused in manual mode, where only the user accepts, with the button or /todo ok.
 - start / done: keep these current without asking. Mark an item done as soon as it is finished and checked, one at a time, not in a batch at the end. start also reopens a done item.
 - remove: an item that is dropped or no longer applies. The user is notified. Finished items are marked done, not removed.
+- shelve: the user wants something kept for later, not now. Give an item's number, or the text of a new one. It leaves the list and is kept across sessions.
+- shelf: true lists what is shelved for this project. unshelve: brings items back by their S number.
+The shelf is out of your sight on purpose. Do not look at it, bring items back or work on them unless the user asks.
 
 Use it when there are several things to do; skip it for a single small request, and list tasks the user would recognise, not every small step. One short line per item, in the user's language. Several fields may go in one call; with none, it returns the list.`
 
@@ -45,15 +50,72 @@ function isFromPerson(origin: PromptOrigin | undefined): boolean {
   return PERSON_ORIGINS.has(origin.kind)
 }
 
-const USAGE = 'Usage: /todo [add <text> | ok <n…> | done <n…> | reopen <n…> | rm <n…> | clear (finished) | clear all | fold | mode [auto|manual]]'
+const USAGE = 'Usage: /todo [add <text> | ok <n…> | done <n…> | reopen <n…> | rm <n…> | clear (finished) | clear all | fold | mode [auto|manual] | shelve <n…> or <text> | shelf [all] | shelf rm <n…> | unshelve <n…>]'
 
 const hasWork = (list: Item[]) => list.some(one => one.status !== 'done')
 const toContext = (list: Item[]) => `The todo list as it stands ([?] = proposed, not agreed):\n${toText(list)}`
+
+const rootOf = async ($: EngineInterface) => toRoot(await $.session.root())
+
+async function countShelf($: EngineInterface, shelf?: Shelved[]) {
+  const all = shelf ?? toShelf(await $.store.get('shelf'))
+  const root = await rootOf($)
+  const count = all.filter(one => one.root === root).length
+  if (count !== (await read($, shelfCount))) await update($, shelfCount, () => count)
+}
+
+// Every session shares the shelf, so a write lands only on what it read.
+async function editShelf($: EngineInterface, change: (shelf: Shelved[]) => Shelved[]): Promise<Shelved[]> {
+  for (let tries = 0; tries < 8; tries += 1) {
+    const held = await $.store.get('shelf', { isVersioned: true })
+    const after = change(toShelf(held.value))
+    const { isSet } = await $.store.set('shelf', after, { ifVersion: held.version })
+    if (isSet) {
+      await countShelf($, after)
+      return after
+    }
+  }
+  throw new Error('the shelf is busy')
+}
+
+// On the shelf first, then off the list (and the other way round below): a
+// failure in between leaves an item twice, never nowhere.
+async function shelve($: EngineInterface, ids: number[], texts: string[]): Promise<{ notes: string[]; moved: string[] }> {
+  const list = await read($, items)
+  const notes: string[] = []
+  const going: Item[] = []
+  for (const id of ids) {
+    const item = list.find(one => one.id === id)
+    if (item === undefined) notes.push(`#${id} does not exist`)
+    else if (item.status === 'done') notes.push(`#${id} is already done`)
+    else going.push(item)
+  }
+  const moved = [...going.map(one => one.text), ...texts.map(clean).filter(text => text !== '')]
+  if (moved.length === 0) return { notes, moved }
+  const root = await rootOf($)
+  await editShelf($, shelf => putOnShelf(shelf, moved, root))
+  if (going.length > 0) {
+    await update($, items, now => now.filter(one => !going.some(gone => gone.id === one.id)), { lasts: 'transcript' })
+  }
+  return { notes, moved }
+}
+
+async function unshelve($: EngineInterface, ids: number[], as: 'add' | 'propose'): Promise<string[]> {
+  const shelf = toShelf(await $.store.get('shelf'))
+  const back = shelf.filter(one => ids.includes(one.id))
+  const notes = ids.filter(id => !back.some(one => one.id === id)).map(id => `S${id} is not on the shelf`)
+  if (back.length === 0) return notes
+  await update($, items, list => applyChange(list, { [as]: back.map(one => one.text) }).items, { lasts: 'transcript' })
+  await editShelf($, now => now.filter(one => !back.some(gone => gone.id === one.id && gone.text === one.text)))
+  return notes
+}
 
 export const register: Register = on => {
   // The model may not know the list as it stands: after a load, a resume, a
   // compaction or a button press. The next prompt then carries it.
   let isStale = true
+  // A press can also empty the list, which the model must hear of too.
+  let isPressed = false
 
   on('session.start', async ($, e, next) => {
     const result = await next(e)
@@ -66,14 +128,19 @@ export const register: Register = on => {
       isDeferred: false,
       inputSchema: {
         type: 'object',
-        properties: { add: texts, propose: texts, accept: ids, start: ids, done: ids, remove: ids },
+        properties: { add: texts, propose: texts, accept: ids, start: ids, done: ids, remove: ids,
+          shelve: { type: 'array', items: { type: ['integer', 'string'] } },
+          unshelve: ids,
+          shelf: { type: 'boolean' },
+        },
         additionalProperties: false,
       },
     })
     await $.command.register({
       name: 'todo',
-      description: 'Show or edit the todo list: /todo [add <text> | ok | done | reopen | rm <n…> | clear [all] | fold | mode]',
+      description: 'Show or edit the todo list: /todo [add <text> | ok | done | reopen | rm <n…> | clear [all] | fold | mode | shelve | shelf | unshelve]',
     })
+    await countShelf($).catch(() => {}) // only a count: never in the list's way
     return result
   })
 
@@ -92,6 +159,14 @@ export const register: Register = on => {
       }
       Object.assign(change, { [key]: value })
     }
+    const away = input.shelve ?? []
+    const back = input.unshelve ?? []
+    if (!Array.isArray(away) || away.some(one => typeof one !== 'number' && typeof one !== 'string')) {
+      return { deny: '"shelve" must be an array of item numbers or texts.' }
+    }
+    if (!Array.isArray(back) || back.some(one => typeof one !== 'number')) {
+      return { deny: '"unshelve" must be an array of numbers.' }
+    }
     const isManual = toMode(await $.store.get('mode')) === 'manual'
     if (isManual && change.accept?.length) {
       return { deny: 'Nothing changed: the list is in manual mode, so only the user accepts proposals (the add button, or /todo ok <n>).' }
@@ -104,7 +179,7 @@ export const register: Register = on => {
 
     let notes: string[] = []
     let removed: Item[] = []
-    const now = await update($, items, list => {
+    await update($, items, list => {
       const after = applyChange(list, change)
       notes = after.notes
       removed = list.filter(one => change.remove?.includes(one.id))
@@ -114,12 +189,30 @@ export const register: Register = on => {
     if (removed.length > 0) $.ui.toast(`Todo removed: ${removed.map(one => one.text).join('; ')}`)
     if (isHeld) notes.push('manual mode: added as proposals. Wait for the user to accept them.')
 
+    if (away.length > 0) {
+      const { notes: more, moved } = await shelve(
+        $,
+        away.filter(one => typeof one === 'number'),
+        away.filter(one => typeof one === 'string'),
+      )
+      notes.push(...more)
+      if (moved.length > 0) $.ui.toast(`Todo shelved: ${moved.join('; ')}`)
+    }
+    if (back.length > 0) {
+      notes.push(...(await unshelve($, back, isManual ? 'propose' : 'add')))
+      if (isManual) notes.push('manual mode: brought back as proposals. Wait for the user to accept them.')
+    }
+    if (input.shelf === true) {
+      notes.push(`shelved for this project:\n${shelfText(toShelf(await $.store.get('shelf')), await rootOf($))}`)
+    }
+    const now = await read($, items)
+
     return { result: [...notes.map(note => `Note: ${note}`), toText(now)].join('\n') }
   }).catch(($, e, next) => (next.called ? next(e) : { deny: 'The todo list could not be updated.' }))
 
   on('command.run', { command: 'todo' }, async ($, e) => {
     const [word = '', ...rest] = e.args.trim().split(/\s+/)
-    const ids = rest.map(one => Number(one.replace(/^#/, '')))
+    const ids = rest.map(one => Number(one.replace(/^[#s]/i, '')))
     const hasIds = ids.length > 0 && ids.every(Number.isInteger)
     let change: ((list: Item[]) => Change) | undefined
 
@@ -146,6 +239,26 @@ export const register: Register = on => {
           ? 'Todo mode: auto. Claude adds items itself.'
           : 'Todo mode: manual. What Claude adds waits for your approval.',
       }
+    }
+    if (word === 'shelf' && (rest.length === 0 || rest[0] === 'all')) {
+      const shelf = toShelf(await $.store.get('shelf'))
+      // For the person alone: looking at the shelf must not load it.
+      return { text: shelfText(shelf, rest[0] === 'all' ? undefined : await rootOf($)), isTextDisplayOnly: true }
+    }
+    if (word === 'shelf' && rest[0] === 'rm') {
+      const gone = ids.slice(1)
+      if (gone.length === 0 || !gone.every(Number.isInteger)) return { text: USAGE }
+      const after = await editShelf($, shelf => shelf.filter(one => !gone.includes(one.id)))
+      return { text: shelfText(after, await rootOf($)), isTextDisplayOnly: true }
+    }
+    if ((word === 'shelve' && rest.length > 0) || (word === 'unshelve' && hasIds)) {
+      let more: string[]
+      if (word === 'unshelve') more = await unshelve($, ids, 'add')
+      else {
+        const { notes, moved } = await shelve($, hasIds ? ids : [], hasIds ? [] : [rest.join(' ')])
+        more = moved.length > 0 ? [...notes, `Shelved ${moved.length}.`] : notes
+      }
+      return { text: [...more, toText(await read($, items))].join('\n') }
     }
     if (change === undefined) return { text: USAGE }
 
@@ -181,10 +294,14 @@ export const register: Register = on => {
 
   on('prompt.submit', async ($, e, next) => {
     if (e.isMeta === true || !isFromPerson(e.origin)) return next(e)
+    // Another session may have shelved something meanwhile.
+    await countShelf($).catch(() => {}) // only a count: never in the list's way
     if (!isStale || e.command !== undefined) return next(e)
+    const wasPressed = isPressed
     isStale = false
+    isPressed = false
     const list = await read($, items)
-    if (!hasWork(list)) return next(e)
+    if (!hasWork(list) && !wasPressed) return next(e)
     return next({
       ...e,
       context: [...(e.context ?? []), toContext(list)],
@@ -193,18 +310,24 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const list = await read($, items)
-    if (e.props.hasSurvey || list.length === 0) return next(e)
+    const shelved = await read($, shelfCount)
+    if (e.props.hasSurvey || (list.length === 0 && shelved === 0)) return next(e)
 
     const { Box, Button, Text } = $.ui.resolve(e)
+    const shelf = shelved > 0 ? ` · ${shelved} shelved` : ''
+    if (list.length === 0) {
+      return <Box marginTop={GAP_ABOVE} marginBottom={GAP_BELOW}><Text dimColor>Todo{shelf}</Text></Box>
+    }
     const agreed = list.filter(one => one.status !== 'proposed')
     const finished = agreed.filter(one => one.status === 'done').length
     if (finished === list.length) {
-      return <Box marginTop={GAP_ABOVE} marginBottom={GAP_BELOW}><Text dimColor>✓ Todo {finished}/{finished}</Text></Box>
+      return <Box marginTop={GAP_ABOVE} marginBottom={GAP_BELOW}><Text dimColor>✓ Todo {finished}/{finished}{shelf}</Text></Box>
     }
 
     const press = (change: Change) => async () => {
       await update($, items, now => applyChange(now, change).items, { lasts: 'transcript' })
       isStale = true
+      isPressed = true
     }
     const folded = await read($, isFolded)
     const { full, rest } = bar(finished, agreed.length)
@@ -213,7 +336,7 @@ export const register: Register = on => {
         <Text bold color="claude">Todo </Text>
         <Text color="success">{full}</Text>
         <Text dimColor>{rest}</Text>
-        <Text dimColor> {finished}/{agreed.length}</Text>
+        <Text dimColor> {finished}/{agreed.length}{shelf}</Text>
       </Text>
     )
     const toggle = (

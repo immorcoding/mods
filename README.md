@@ -113,10 +113,16 @@ In both modes a proposal cannot be started before it is accepted, a toast names 
 /todo clear [all]            remove finished items, or everything
 /todo fold                   fold to one row, or unfold
 /todo mode [auto | manual]   show or set the mode
+/todo shelve <n…> | <text>   set items, or a new one, aside for later
+/todo shelf [all]            show this project's shelf, or every project's
+/todo shelf rm <n…>          delete from the shelf
+/todo unshelve <n…>          bring items back to the list
 ```
 
+**The shelf** holds what you want to keep but not do now. It is stored per project and shared by all sessions, so it survives `/clear`, new sessions and restarts. The band shows only a count (`· 2 shelved`), and its items are never loaded into the model's context by themselves: the model looks at them, or brings them back, only when you ask. `/todo shelf` prints for you alone.
+
 - The list belongs to one conversation: it survives a resume and a compaction, and `/clear` starts an empty one.
-- Right after a compaction, and after a resume, the open list goes back into the model's context by itself. The fixed cost is the tool's description, roughly 400 tokens.
+- Right after a compaction, and after a resume, the open list goes back into the model's context by itself. The fixed cost is the tool's description, roughly 500 tokens.
 - At most 8 items are drawn, and finished ones give way first. A finished list shrinks to one row and is cleared when the next item is added.
 
 ### Layout
@@ -244,10 +250,16 @@ Todo ━━━━━━━━━━ 1/3  ▾ hide
 /todo clear [all]            清除已完成的，或全部清空
 /todo fold                   收起成一行 / 展开
 /todo mode [auto | manual]   查看或切换模式
+/todo shelve <编号…> | <内容>  搁置已有事项，或直接搁置一条新的
+/todo shelf [all]            查看本项目的搁置，或所有项目的
+/todo shelf rm <编号…>       从搁置中删除
+/todo unshelve <编号…>       放回清单
 ```
 
+**搁置（shelf）** 用来放“先记着、现在不做”的事。它按项目保存，所有会话共用，所以 `/clear`、新开会话、重启后都还在。界面上只显示数量（`· 2 shelved`），内容不会自动进入模型的上下文：只有你要求时，模型才会去查或放回清单。`/todo shelf` 的输出只给你看，模型看不到。
+
 - 清单跟着会话走：resume 和 compact 后都还在，`/clear` 后从空清单开始。
-- 压缩后和 resume 后，未完成的清单会自动补回模型的上下文。固定开销只有工具说明，约 400 token。
+- 压缩后和 resume 后，未完成的清单会自动补回模型的上下文。固定开销只有工具说明，约 500 token。
 - 最多显示 8 条，放不下时先隐藏已完成的。全部完成后缩成一行，下次添加时自动清掉。
 
 ### 目录结构

@@ -1,4 +1,4 @@
-import type { Item, Status } from '../types'
+import type { Item, Shelved, Status } from '../types'
 
 export type Change = {
   add?: string[]
@@ -9,7 +9,7 @@ export type Change = {
   remove?: number[]
 }
 
-const clean = (text: string) => text.replace(/\s+/g, ' ').trim()
+export const clean = (text: string) => text.replace(/\s+/g, ' ').trim()
 
 /** Applies one change. Pure: `notes` says what could not be done. */
 export function applyChange(before: Item[], change: Change): { items: Item[]; notes: string[] } {
@@ -60,6 +60,33 @@ const MARK: Record<Status, string> = { proposed: '[?]', open: '[ ]', doing: '[>]
 export function toText(items: Item[]): string {
   if (items.length === 0) return 'The todo list is empty.'
   return items.map(one => `${MARK[one.status]} #${one.id} ${one.text}`).join('\n')
+}
+
+export function toShelf(stored: unknown): Shelved[] {
+  if (!Array.isArray(stored)) return []
+  return stored.filter(one =>
+    typeof one?.id === 'number' && typeof one.text === 'string' && typeof one.root === 'string')
+}
+
+/** One spelling per folder: Windows paths differ in slashes and case. */
+export function toRoot(path: string): string {
+  const root = path.replace(/\\/g, '/').replace(/(.)\/+$/, '$1')
+  return /^[a-z]:/i.test(root) ? root.toLowerCase() : root
+}
+
+export function putOnShelf(shelf: Shelved[], texts: string[], root: string): Shelved[] {
+  let after = shelf
+  for (const text of texts.map(clean)) {
+    if (text === '' || after.some(one => one.root === root && one.text === text)) continue
+    after = [...after, { id: Math.max(0, ...after.map(one => one.id)) + 1, text, root }]
+  }
+  return after
+}
+
+export function shelfText(shelf: Shelved[], root: string | undefined): string {
+  const here = shelf.filter(one => root === undefined || one.root === root)
+  if (here.length === 0) return 'The shelf is empty.'
+  return here.map(one => `S${one.id} ${one.text}${root === undefined ? `  (${one.root})` : ''}`).join('\n')
 }
 
 /** The rows that fit: finished items give way first (oldest first), then the tail. */
