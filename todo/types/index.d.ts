@@ -8,6 +8,6 @@ export type Shelved = { id: number; text: string; root: string }
 
 declare module 'claude-code' {
   interface PluginState {
-    todo: { items: Shaped<Item[]>; isFolded: boolean; shelfCount: number }
+    todo: { items: Shaped<Item[]>; isFolded: boolean; page: number | null; shelfCount: number }
   }
 }

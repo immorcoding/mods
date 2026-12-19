@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, PromptOrigin, Register } from 'claude-code'
 
 import type { Item, Shelved } from '../types'
-import { applyChange, clean, fit, putOnShelf, shelfText, toRoot, toShelf, toText } from './list'
+import { applyChange, clean, putOnShelf, shelfText, toPage, toRoot, toShelf, toText } from './list'
 import type { Change } from './list'
 
 const MAX_ROWS = 8 // items drawn above the prompt; the rest are counted
@@ -11,6 +11,8 @@ const LIST_KEYS = ['add', 'propose', 'accept', 'start', 'done', 'remove'] as con
 const items = atom({ plugin: 'todo', key: 'items' } as const, [] as Item[], { shape: 'items-1' })
 
 const isFolded = atom({ plugin: 'todo', key: 'isFolded' } as const, false)
+// The page the person turned to; null until then.
+const turned = atom({ plugin: 'todo', key: 'page' } as const, null as number | null)
 // How many are shelved for this project: all the band shows of the shelf.
 const shelfCount = atom({ plugin: 'todo', key: 'shelfCount' } as const, 0)
 
@@ -185,6 +187,8 @@ export const register: Register = on => {
       removed = list.filter(one => change.remove?.includes(one.id))
       return after.items
     }, { lasts: 'transcript' })
+    // The list moved on, so back to the page with the current item.
+    if (LIST_KEYS.some(key => change[key]?.length)) await update($, turned, () => null)
     // An item that goes missing is easy to overlook, so say it.
     if (removed.length > 0) $.ui.toast(`Todo removed: ${removed.map(one => one.text).join('; ')}`)
     if (isHeld) notes.push('manual mode: added as proposals. Wait for the user to accept them.')
@@ -363,8 +367,9 @@ export const register: Register = on => {
       )
     }
 
-    // Beside the items: the gap, the title and the "more" line.
-    const { shown, hidden } = fit(list, Math.max(1, Math.min(MAX_ROWS, e.props.maxRows - 3)))
+    // Beside the items: the gap, the title and the page line.
+    const room = Math.max(1, Math.min(MAX_ROWS, e.props.maxRows - 3))
+    const { shown, page, pages } = toPage(list, room, await read($, turned))
     const rows = shown.map(one => {
       if (one.status === 'proposed') {
         return (
@@ -393,7 +398,11 @@ export const register: Register = on => {
         </Text>
       )
     })
-    const more = hidden > 0 && <Text dimColor>… {hidden} more, /todo shows all</Text>
+    // A click, not the wheel: the engine gives a band the wheel only when its
+    // tree is taller than the whole slot. After the last page comes the first.
+    const more = pages > 1 && (
+      <Button key="page" plain dimColor label={`page ${page + 1}/${pages} · next`} onPress={() => update($, turned, () => (page + 1) % pages)} />
+    )
 
     return (
       <Box flexDirection="column" marginTop={GAP_ABOVE} marginBottom={GAP_BELOW}>

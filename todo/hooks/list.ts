@@ -89,14 +89,15 @@ export function shelfText(shelf: Shelved[], root: string | undefined): string {
   return here.map(one => `S${one.id} ${one.text}${root === undefined ? `  (${one.root})` : ''}`).join('\n')
 }
 
-/** The rows that fit: finished items give way first (oldest first), then the tail. */
-export function fit(items: Item[], room: number): { shown: Item[]; hidden: number } {
-  let extra = Math.max(0, items.length - room)
-  const shown = items.filter(one => {
-    if (extra === 0 || one.status !== 'done') return true
-    extra -= 1
-    return false
-  })
-  const kept = shown.slice(0, Math.max(0, room))
-  return { shown: kept, hidden: items.length - kept.length }
+/**
+ * One page of the list, counted from 0. Without `page` it is the one holding
+ * the first unfinished item. The last page is filled up from the one before,
+ * so the band keeps its height.
+ */
+export function toPage(items: Item[], size: number, page: number | null = null): { shown: Item[]; page: number; pages: number } {
+  const pages = Math.max(1, Math.ceil(items.length / size))
+  const first = Math.max(0, items.findIndex(one => one.status !== 'done'))
+  const at = Math.min(pages - 1, page ?? Math.floor(first / size))
+  const start = Math.max(0, Math.min(at * size, items.length - size))
+  return { shown: items.slice(start, start + size), page: at, pages }
 }

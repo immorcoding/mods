@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-import { applyChange, fit, toRoot, toText } from '../hooks/list'
+import { applyChange, toPage, toRoot, toText } from '../hooks/list'
 import type { Item } from '../types'
 
 const TOOL = 'mcp__todo__update'
@@ -31,10 +31,13 @@ test('a proposal cannot be worked on before it is accepted', () => {
   expect(toText(tried.items)).toBe('[?] #1 x')
 })
 
-test('finished rows give way first', () => {
-  const list: Item[] = [1, 2, 3, 4].map(id => ({ id, text: 't', status: id < 3 ? 'done' : 'open' }))
-  expect(fit(list, 3).shown.map(one => one.id)).toEqual([2, 3, 4])
-  expect(fit(list, 1)).toEqual({ shown: [list[2]!], hidden: 3 })
+test('the list opens on the page with the first unfinished item', () => {
+  const list: Item[] = [1, 2, 3, 4, 5].map(id => ({ id, text: 't', status: id < 3 ? 'done' : 'open' }))
+  const ids = (size: number, page?: number) => toPage(list, size, page).shown.map(one => one.id)
+  expect(ids(2)).toEqual([3, 4])
+  expect(ids(2, 2)).toEqual([4, 5]) // the last page stays full
+  expect(ids(2, 9)).toEqual([4, 5])
+  expect(toPage(list, 8)).toEqual({ shown: list, page: 0, pages: 1 })
 })
 
 const runner = ($: any) => async (input: object) =>
@@ -114,6 +117,24 @@ test('the list folds to one row and unfolds', async $ => {
   expect(await ui.find({ type: 'Text', text: /one/ })).toBeDefined()
   await ui.press({ key: 'fold' })
   expect(await ui.find({ type: 'Text', text: /^two$/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a long list turns pages, and follows the model again', async ($, on) => {
+  mock.store(on)
+  await runner($)({ add: Array.from({ length: 12 }, (_, i) => `item ${i + 1}.`) })
+  const ui = await $.ui.mount(BAND as never)
+  const sees = async (text: RegExp) => (await ui.find({ type: 'Text', text })) !== undefined
+  expect(await sees(/item 8\./)).toBe(true)
+  expect(await sees(/item 9\./)).toBe(false)
+  await ui.press({ key: 'page' })
+  expect(await sees(/item 12\./)).toBe(true)
+  expect(await sees(/item 4\./)).toBe(false)
+  await ui.press({ key: 'page' })
+  expect(await sees(/item 1\./)).toBe(true)
+  await ui.press({ key: 'page' })
+  await runner($)({ done: [1] })
+  expect(await sees(/item 2\./)).toBe(true)
   await ui.unmount()
 })
 

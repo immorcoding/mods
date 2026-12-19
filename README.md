@@ -123,7 +123,7 @@ In both modes a proposal cannot be started before it is accepted, a toast names 
 
 - The list belongs to one conversation: it survives a resume and a compaction, and `/clear` starts an empty one.
 - Right after a compaction, and after a resume, the open list goes back into the model's context by itself. The fixed cost is the tool's description, roughly 500 tokens.
-- At most 8 items are drawn, and finished ones give way first. A finished list shrinks to one row and is cleared when the next item is added.
+- Up to 8 items are drawn at a time. A longer list gets a `page 1/2 · next` button and opens on the page with the first unfinished item. A finished list shrinks to one row and is cleared when the next item is added.
 
 ### Layout
 
@@ -260,7 +260,7 @@ Todo ━━━━━━━━━━ 1/3  ▾ hide
 
 - 清单跟着会话走：resume 和 compact 后都还在，`/clear` 后从空清单开始。
 - 压缩后和 resume 后，未完成的清单会自动补回模型的上下文。固定开销只有工具说明，约 500 token。
-- 最多显示 8 条，放不下时先隐藏已完成的。全部完成后缩成一行，下次添加时自动清掉。
+- 每页最多显示 8 条，更长时底部会出现 `page 1/2 · next` 翻页按钮，默认停在第一条未完成事项所在的那页。全部完成后缩成一行，下次添加时自动清掉。
 
 ### 目录结构
 
